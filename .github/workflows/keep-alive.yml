@@ -1,0 +1,43 @@
+name: Keep All Apps Awake
+
+on:
+  schedule:
+    # Pings your apps every 14 minutes
+    - cron: '*/14 * * * *'
+    # Triggers the dummy commit once a month (1st of the month at midnight UTC)
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-services:
+    runs-on: ubuntu-latest
+    # Grants permission to push the monthly keep-alive commit
+    permissions:
+      contents: write
+
+    steps:
+      - name: Ping NestJS / Angular App
+        continue-on-error: true
+        env:
+          URL: ${{ secrets.NEST_HEALTH_URL }}
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 60 "$URL"
+
+      - name: Ping Next.js / Supabase App
+        continue-on-error: true
+        env:
+          URL: ${{ secrets.NEXT_HEALTH_URL }}
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 60 "$URL"
+
+      - name: Checkout Repository
+        if: github.event.schedule == '0 0 1 * *'
+        uses: actions/checkout@v4
+
+      - name: Monthly Keep-Alive Commit
+        if: github.event.schedule == '0 0 1 * *'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          date -u > .keepalive
+          git add .keepalive
+          git commit -m "chore: keep workflow active"
+          git push
